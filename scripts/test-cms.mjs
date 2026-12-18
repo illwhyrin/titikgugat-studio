@@ -836,7 +836,8 @@ async function main() {
     await sleep(260);
     await cdp.evalJS(`window.__loft.portfolio.navigate('/work/aurora', true)`);
     await cdp.waitFor(`window.__loft.portfolio.getRoute() === '/work/aurora'`);
-    await sleep(250);
+    await cdp.evalJS(`Array.from(document.querySelectorAll('#site img')).forEach((img) => { img.loading = 'eager'; })`);
+    await cdp.waitFor(`Array.from(document.querySelectorAll('#site img')).every((img) => img.complete && img.naturalWidth > 0)`, 12000);
     const mockAurora = await cdp.evalJS(`({
       pathname: location.pathname,
       title: document.querySelector('#sfMain .sf-cd-title')?.textContent?.trim() || '',

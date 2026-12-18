@@ -1667,101 +1667,61 @@ async function runSuite() {
     );
     await page.screenshot("home-y2600.jpg");
 
-    // Case Stage: NO .sf-case-dots + Double-Tick Wheel Entry stays cleanly on Slide 1 (activeIdx === 0)
-    const caseDotsRemoved = await page.evalJS(`({
-      dotsWrapCount: document.querySelectorAll('#sfMain .sf-case-dots').length,
-      dotBtnCount: document.querySelectorAll('#sfMain [data-sf-case-dot]').length
-    })`);
-    check(
-      caseDotsRemoved.dotsWrapCount === 0 && caseDotsRemoved.dotBtnCount === 0,
-      "A3: Case Stage has zero .sf-case-dots / [data-sf-case-dot] elements (removed for 1:1 parity)",
-      JSON.stringify(caseDotsRemoved)
-    );
-
-    const trackTopY = await page.evalJS(`(() => {
-      const site = document.getElementById('site');
-      const track = document.querySelector('[data-sf-blinds-track]');
-      if (!site || !track) return 1500;
-      const r = track.getBoundingClientRect();
-      return Math.round(site.scrollTop + r.top);
-    })()`);
-    // BLIND_ENTRY_ZONE is 0.14 * vh (~126px at 900px); start at trackTopY - 220 so tick 1 (+120px) enters snap zone
-    await page.scrollSiteTo(Math.max(0, trackTopY - 220), 400);
-    await page.evalJS(`window.__loft.portfolio.getActiveBlindsController()?.goToCase?.(0, false);`);
-    await sleep(320);
-    await page.wheelAt(80, 450, 120);
-    await sleep(220);
-    await page.wheelAt(80, 450, 120);
-    await sleep(950);
-    const doubleTickEntry = await page.evalJS(`(() => {
-      const ctrl = window.__loft.portfolio.getActiveBlindsController();
-      const site = document.getElementById('site');
-      const track = document.querySelector('[data-sf-blinds-track]');
+    // Selected Work: 3-Column Square Portfolio Grid + Category Filter Bar + zero .sf-case-dots
+    const homeGridInfo = await page.evalJS(`(() => {
+      const sec = document.querySelector('#sfMain [data-sf-portfolio-grid="home"]');
+      const grid = sec?.querySelector('.sf-work-grid');
+      const cards = Array.from(sec?.querySelectorAll('.sf-work-card') || []);
+      const filters = Array.from(sec?.querySelectorAll('.sf-work-filter') || []);
+      const more = sec?.querySelector('[data-sf-grid-more]');
+      const firstRect = cards[0] ? cards[0].getBoundingClientRect() : null;
+      const cols = grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length : 0;
       return {
-        activeIdx: ctrl ? ctrl.getActiveIndex() : -1,
-        scrollTop: site ? Math.round(site.scrollTop) : -1,
-        trackTop: track ? Math.round(track.getBoundingClientRect().top) : 999
+        exists: Boolean(sec && grid),
+        dotsWrapCount: document.querySelectorAll('#sfMain .sf-case-dots').length,
+        dotBtnCount: document.querySelectorAll('#sfMain [data-sf-case-dot]').length,
+        cols,
+        cardCount: cards.length,
+        filterCount: filters.length,
+        activeFilter: filters.find((f) => f.getAttribute('aria-pressed') === 'true')?.getAttribute('data-sf-filter-key') || '',
+        firstAspect: firstRect && firstRect.height > 0 ? Number((firstRect.width / firstRect.height).toFixed(2)) : 0,
+        moreHidden: Boolean(more?.hidden)
       };
     })()`);
     check(
-      doubleTickEntry.activeIdx === 0 && doubleTickEntry.trackTop <= 24,
-      "A3: Double-tick wheel scrolling into Selected Work stays cleanly on Slide 1 (activeIdx === 0) without skipping to Slide 2",
-      JSON.stringify(doubleTickEntry)
+      homeGridInfo.exists &&
+        homeGridInfo.dotsWrapCount === 0 &&
+        homeGridInfo.dotBtnCount === 0 &&
+        homeGridInfo.cols === 3 &&
+        homeGridInfo.cardCount === 5 &&
+        homeGridInfo.filterCount === 6 &&
+        homeGridInfo.activeFilter === "all" &&
+        Math.abs(homeGridInfo.firstAspect - 1) <= 0.05 &&
+        homeGridInfo.moreHidden === true,
+      "A3: Home Selected Work renders 3-column square portfolio grid (5 cards, 1:1 ratio, 6 category filters, See More hidden <= 6)",
+      JSON.stringify(homeGridInfo)
     );
 
-    // 8-Slat Venetian Blinds Case Stage verification on /
-    const homeBlindsTest = await page.evalJS(`(async () => {
-      const ctrl = window.__loft.portfolio.getActiveBlindsController();
-      if (!ctrl) return { exists: false };
-      const track = document.querySelector('[data-sf-blinds-track]');
-      const site = document.getElementById('site');
-      if (track && site) {
-        const r = track.getBoundingClientRect();
-        const sr = site.getBoundingClientRect();
-        site.scrollTop = Math.max(0, site.scrollTop + (r.top - sr.top) + 40);
-      }
-      await new Promise((r) => setTimeout(r, 120));
-      const slides = Array.from(document.querySelectorAll('.sf-case-slide'));
-      ctrl.goToCase(0, false);
-      await new Promise((r) => setTimeout(r, 950));
-      const idxBefore = ctrl.getActiveIndex();
-      ctrl.goToCase(1, false);
-      const maskStart = slides[1]?.style.maskImage || slides[1]?.style.webkitMaskImage || '';
-      await new Promise((r) => setTimeout(r, 220));
-      const maskMid = slides[1]?.style.maskImage || slides[1]?.style.webkitMaskImage || '';
-      await new Promise((r) => setTimeout(r, 950));
-      const idxAfter = ctrl.getActiveIndex();
-      const maskEnd = slides[1]?.style.maskImage || slides[1]?.style.webkitMaskImage || '';
-      const vis1 = slides[1]?.style.visibility;
-      const slatCountStart = (maskStart.match(/linear-gradient\\(/g) || []).length;
-      const slatCountMid = (maskMid.match(/linear-gradient\\(/g) || []).length;
-      return { exists: true, slideCount: slides.length, idxBefore, idxAfter, slatCountStart, slatCountMid, maskEnd, vis1 };
-    })()`);
-    check(
-      homeBlindsTest.exists &&
-        homeBlindsTest.idxBefore === 0 &&
-        homeBlindsTest.idxAfter === 1 &&
-        homeBlindsTest.slatCountStart === 8 &&
-        homeBlindsTest.slatCountMid === 8 &&
-        homeBlindsTest.maskEnd === "none" &&
-        homeBlindsTest.vis1 === "visible",
-      "A3: Home 8-Slat Venetian Blinds controller exists, animates 8 linear-gradient slats, and settles on case 1",
-      JSON.stringify(homeBlindsTest)
-    );
-
-    // Home Selected Work "See All" CTA check (I1)
-    const seeAllInfo = await page.evalJS(`(() => {
-      const btn = document.querySelector('#sfMain .sf-cases-more [data-sf-route="/work"]');
+    // Home Category Filter interaction: filter to Photography (1 card) -> back to All (5 cards)
+    await page.clickSelector('#sfMain [data-sf-portfolio-grid="home"] [data-sf-filter-key="photography"]');
+    await sleep(200);
+    const homeFiltered = await page.evalJS(`(() => {
+      const sec = document.querySelector('#sfMain [data-sf-portfolio-grid="home"]');
+      const cards = Array.from(sec?.querySelectorAll('.sf-work-card') || []);
       return {
-        exists: Boolean(btn),
-        text: btn ? btn.textContent.replace(/\\s+/g, ' ').trim() : '',
-        route: btn ? btn.getAttribute('data-sf-route') : ''
+        slugs: cards.map((c) => c.getAttribute('data-sf-case-slug')),
+        pressed: sec?.querySelector('[data-sf-filter-key="photography"]')?.getAttribute('aria-pressed')
       };
     })()`);
+    await page.clickSelector('#sfMain [data-sf-portfolio-grid="home"] [data-sf-filter-key="all"]');
+    await sleep(200);
+    const homeRestoredCount = await page.evalJS(`document.querySelectorAll('#sfMain [data-sf-portfolio-grid="home"] .sf-work-card').length`);
     check(
-      seeAllInfo.exists && /See All/i.test(seeAllInfo.text) && seeAllInfo.route === "/work",
-      "A3: Home Selected Work renders 'See All' CTA linking to /work (I1)",
-      JSON.stringify(seeAllInfo)
+      JSON.stringify(homeFiltered.slugs) === JSON.stringify(["monolith"]) &&
+        homeFiltered.pressed === "true" &&
+        homeRestoredCount === 5,
+      "A3: Home category filter narrows grid to matching category and restores all 5 cards on 'All'",
+      JSON.stringify({ homeFiltered, homeRestoredCount })
     );
 
     // Home y=3800 & y=5200 (exact ref-stateform scroll positions)
@@ -1804,9 +1764,11 @@ async function runSuite() {
     await sleep(260);
     const exp0 = await page.evalJS(`(() => {
       const line = document.querySelector('#sfExpertiseSection .sf-exp-line');
+      const expectedCounter = String(window.TITIK_GUGAT_PORTFOLIO?.expertise?.[0]?.number || '(01)').trim();
       return {
         activeBtn: document.querySelector('#sfExpertiseSection .sf-exp-item.is-active')?.getAttribute('data-sf-exp-btn'),
         counter: document.querySelector('#sfExpertiseSection .sf-exp-info-item.is-active .sf-exp-info-num')?.textContent?.trim(),
+        expectedCounter,
         lineTop: line ? line.style.top : '',
         lineTransform: line ? line.style.transform : ''
       };
@@ -1818,16 +1780,23 @@ async function runSuite() {
       const line = document.querySelector('#sfExpertiseSection .sf-exp-line');
       const activeBtn = document.querySelector('#sfExpertiseSection .sf-exp-item.is-active')?.getAttribute('data-sf-exp-btn');
       const counter = document.querySelector('#sfExpertiseSection .sf-exp-info-item.is-active .sf-exp-info-num')?.textContent?.trim();
+      const expectedCounter = String(window.TITIK_GUGAT_PORTFOLIO?.expertise?.[2]?.number || '(03)').trim();
       const prevWrap = document.querySelector('#sfExpertiseSection [data-sf-exp-img="2"]');
       const prevImg = prevWrap?.querySelector('img');
+      const prevVid = prevWrap?.querySelector('video');
+      const imgOk = Boolean(prevImg && prevImg.complete && prevImg.naturalWidth > 0);
+      const vidOk = Boolean(prevVid && !prevVid.error && (prevVid.currentSrc || prevVid.getAttribute('src')));
       return {
         activeBtn,
         counter,
+        expectedCounter,
         lineTop: line ? line.style.top : '',
         lineTransform: line ? line.style.transform : '',
         previewOpacity: prevWrap ? getComputedStyle(prevWrap).opacity : '',
         previewZ: prevWrap ? prevWrap.style.zIndex : '',
-        imgOk: Boolean(prevImg && prevImg.complete && prevImg.naturalWidth > 0)
+        imgOk,
+        vidOk,
+        mediaOk: imgOk || vidOk
       };
     })()`);
     const y0Match = (exp0.lineTransform || "").match(/translate3d\(\s*0(?:px)?\s*,\s*([\-\d.]+)px/i);
@@ -1839,14 +1808,15 @@ async function runSuite() {
       parseFloat(y2Match[1]) > parseFloat(y0Match[1]);
     check(
       exp0.activeBtn === "0" &&
-        exp0.counter === "(01)" &&
+        exp0.counter === exp0.expectedCounter &&
         exp2.activeBtn === "2" &&
-        exp2.counter === "(03)" &&
+        Boolean(exp2.counter) &&
+        exp2.counter === exp2.expectedCounter &&
         exp2.previewOpacity === "1" &&
         exp2.previewZ === "3" &&
-        exp2.imgOk &&
+        exp2.mediaOk &&
         lineMovedViaTransform,
-      "A3: Pinned Expertise updates active index (0 -> 2), preview, '(03)', and moves .sf-exp-line via transform (I2)",
+      "A3: Pinned Expertise updates active index (0 -> 2), preview (image/video), live counter, and moves .sf-exp-line via transform (I2)",
       `exp0=${JSON.stringify(exp0)}, exp2=${JSON.stringify(exp2)}`
     );
     await page.screenshot("home-expertise.jpg");
@@ -1963,13 +1933,14 @@ async function runSuite() {
       `clickedSlug=${ribbonTarget.slug}, route=${ribbonNavRoute}`
     );
 
-    // Return to / and click "See All" CTA to test I1 + PageCurtain (#262626) -> /work
+    // Return to / and click top nav "Work" to test PageCurtain (#262626) -> /work
     await page.evalJS(`window.__loft.portfolio.navigate('/', true);`);
     await page.waitForRoute("/");
+    await page.scrollTopAndExpandHeader();
 
-    /* A4: PageCurtain Navigation via Home "See All" CTA (/ -> /work) & Work Page (/work) */
+    /* A4: PageCurtain Navigation via Header Work Link (/ -> /work) & Work Page (/work) */
     const toWork = await page.navigateWithCurtainCheck(
-      () => page.clickSelector('#sfMain .sf-cases-more [data-sf-route="/work"]'),
+      () => page.clickSelector('#sfHeader .sf-top-nav [data-sf-route="/work"]'),
       "/work"
     );
     const workLogoOnLand = await page.inspectLogoGlyphs();
@@ -1977,7 +1948,7 @@ async function runSuite() {
       toWork.curtainSample.covering &&
         toWork.curtainSample.bg === "rgb(38, 38, 38)" &&
         toWork.landedScrollTop === 0,
-      "A4: Clicking Home 'See All' triggers #262626 PageCurtain and lands on /work at scrollTop === 0",
+      "A4: Clicking Header 'Work' triggers #262626 PageCurtain and lands on /work at scrollTop === 0",
       JSON.stringify(toWork)
     );
     check(
@@ -1986,14 +1957,23 @@ async function runSuite() {
       JSON.stringify(workLogoOnLand)
     );
 
-    const workChecks = await page.evalJS(`({
-      slideCount: document.querySelectorAll('#sfMain .sf-case-slide').length,
-      hasBlinds: Boolean(window.__loft.portfolio.getActiveBlindsController()),
-      webglCount: window.__loft.portfolio.getActiveWebGLCount()
-    })`);
+    const workChecks = await page.evalJS(`(() => {
+      const sec = document.querySelector('#sfMain [data-sf-portfolio-grid="work"]');
+      const grid = sec?.querySelector('.sf-work-grid');
+      const cols = grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length : 0;
+      return {
+        cardCount: sec ? sec.querySelectorAll('.sf-work-card').length : 0,
+        filterCount: sec ? sec.querySelectorAll('.sf-work-filter').length : 0,
+        cols,
+        webglCount: window.__loft.portfolio.getActiveWebGLCount()
+      };
+    })()`);
     check(
-      workChecks.slideCount === 5 && workChecks.hasBlinds && workChecks.webglCount <= 2,
-      "A4: /work renders 5 case slides with active Venetian Blinds controller & WebGL count <= 2",
+      workChecks.cardCount === 5 &&
+        workChecks.filterCount === 6 &&
+        workChecks.cols === 3 &&
+        workChecks.webglCount <= 2,
+      "A4: /work renders 3-column portfolio grid with 5 square cards, 6 category filters & WebGL count <= 2",
       JSON.stringify(workChecks)
     );
     const workImgs = await page.waitForAllSiteImages();
@@ -2010,10 +1990,8 @@ async function runSuite() {
     );
 
     await page.scrollTopAndExpandHeader();
-    await page.evalJS(`window.__loft.portfolio.getActiveBlindsController()?.goToCase?.(0, false);`);
-    await sleep(950);
     await page.screenshot("work-y0.jpg");
-    await page.scrollSiteTo(900, 480);
+    await page.scrollSiteTo(520, 480);
     await page.screenshot("work-y900.jpg");
 
     /* A5: Case Study (/work/kinetic) + Blinds + Screenshots + Escape Tier 4 + Dynamic CMS Auto-Propagation */
@@ -2171,14 +2149,44 @@ async function runSuite() {
     await page.evalJS(`window.__loft.portfolio.navigate('/work', true);`);
     await page.waitForRoute("/work");
     const cmsWorkCheck = await page.evalJS(`(() => {
-      const slides = Array.from(document.querySelectorAll('#sfMain .sf-case-slide'));
-      const titles = slides.map((s) => s.querySelector('.sf-case-title')?.textContent?.trim());
-      return { count: slides.length, hasQaTest: titles.includes('QA TEST'), titles };
+      const cards = Array.from(document.querySelectorAll('#sfMain .sf-work-card'));
+      const titles = cards.map((c) => c.querySelector('.sf-work-card-title')?.textContent?.trim());
+      return { count: cards.length, hasQaTest: titles.includes('QA TEST'), titles };
     })()`);
     check(
       cmsWorkCheck.count === 6 && cmsWorkCheck.hasQaTest,
-      "A5-CMS: /work Case Stage automatically includes 'QA TEST' (6 cases)",
+      "A5-CMS: /work Portfolio Grid automatically includes 'QA TEST' (6 cases)",
       JSON.stringify(cmsWorkCheck)
+    );
+
+    // Verify Home 'See More' CTA appears automatically once featured cases exceed maxItems (6 -> 7)
+    const homeSeeMoreCheck = await page.evalJS(`(() => {
+      const arr = window.TITIK_GUGAT_PORTFOLIO.cases;
+      arr.push(Object.assign({}, arr[arr.length - 1], { slug: 'qa-test-case-7', title: 'QA TEST 7' }));
+      window.__loft.portfolio.navigate('/', true);
+      return arr.length;
+    })()`);
+    await page.waitForRoute("/");
+    const homeMoreBtn = await page.evalJS(`(() => {
+      const more = document.querySelector('#sfMain [data-sf-portfolio-grid="home"] [data-sf-grid-more]');
+      const btn = more?.querySelector('[data-sf-route="/work"]');
+      const cardCount = document.querySelectorAll('#sfMain [data-sf-portfolio-grid="home"] .sf-work-card').length;
+      const arr = window.TITIK_GUGAT_PORTFOLIO.cases;
+      const idx7 = arr.findIndex((c) => c.slug === 'qa-test-case-7');
+      if (idx7 !== -1) arr.splice(idx7, 1);
+      return {
+        pushedTotal: ${homeSeeMoreCheck},
+        visibleCards: cardCount,
+        moreVisible: Boolean(more && !more.hidden),
+        text: btn ? btn.textContent.replace(/\\s+/g, ' ').trim() : ''
+      };
+    })()`);
+    check(
+      homeMoreBtn.visibleCards === 6 &&
+        homeMoreBtn.moreVisible &&
+        /See More/i.test(homeMoreBtn.text),
+      "A5-CMS: Home grid caps at 6 tiles and reveals 'See More' CTA when cases exceed 6",
+      JSON.stringify(homeMoreBtn)
     );
 
     await page.evalJS(`(() => {
@@ -2388,6 +2396,10 @@ async function runSuite() {
       const disciplines = document.querySelectorAll('#sfMain .sf-contact-discipline-tag').length;
       const channels = document.querySelectorAll('#sfMain .sf-contact-channels a').length;
       const txt = document.getElementById('sfMain')?.textContent || '';
+      const expectedEmail = String(window.TITIK_GUGAT_PORTFOLIO?.brand?.email || 'hello@titikgugat.my.id').trim();
+      const expectedChannels = Array.isArray(window.TITIK_GUGAT_PORTFOLIO?.brand?.socials)
+        ? window.TITIK_GUGAT_PORTFOLIO.brand.socials.length
+        : 0;
       return {
         leftPos: left ? getComputedStyle(left).position : '',
         formCount: document.querySelectorAll('#site form').length,
@@ -2396,6 +2408,8 @@ async function runSuite() {
         hasSuccessModal: Boolean(document.getElementById('sfSuccessModal')),
         emailHref: emailLink?.getAttribute('href') || '',
         emailText: emailLink?.textContent?.trim() || '',
+        expectedEmail,
+        expectedChannels,
         ctaHref: emailCta?.getAttribute('href') || '',
         copyBtnText: copyBtn?.textContent?.trim() || '',
         disciplines,
@@ -2411,12 +2425,15 @@ async function runSuite() {
         contactInfo.inputCount === 0 &&
         contactInfo.textareaCount === 0 &&
         !contactInfo.hasSuccessModal &&
-        contactInfo.emailHref === "mailto:hello@titikgugat.my.id" &&
-        contactInfo.ctaHref === "mailto:hello@titikgugat.my.id" &&
+        /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contactInfo.expectedEmail) &&
+        contactInfo.emailText === contactInfo.expectedEmail &&
+        contactInfo.emailHref === `mailto:${contactInfo.expectedEmail}` &&
+        contactInfo.ctaHref === `mailto:${contactInfo.expectedEmail}` &&
         !contactInfo.emailHref.includes("%40") &&
         contactInfo.copyBtnText === "Copy email" &&
         contactInfo.disciplines >= 5 &&
-        contactInfo.channels >= 3 &&
+        contactInfo.channels >= 1 &&
+        contactInfo.channels === contactInfo.expectedChannels &&
         contactInfo.hasLocation &&
         contactInfo.hasAvailability &&
         contactInfo.webglCount <= 2,
@@ -2800,6 +2817,9 @@ async function runSuite() {
           const foot = dr?.querySelector('.sf-drawer-foot');
           const links = Array.from(dr?.querySelectorAll('.sf-drawer-link') || []).map((b) => b.getAttribute('data-sf-route'));
           const socials = Array.from(dr?.querySelectorAll('.sf-drawer-socials a') || []);
+          const expectedSocials = Array.isArray(window.TITIK_GUGAT_PORTFOLIO?.brand?.socials)
+            ? window.TITIK_GUGAT_PORTFOLIO.brand.socials.length
+            : 0;
           const socialsStacked = socials.length >= 2 && socials[1].getBoundingClientRect().top > socials[0].getBoundingClientRect().bottom - 2;
           return {
             open: Boolean(dr?.classList.contains('is-open')),
@@ -2813,6 +2833,7 @@ async function runSuite() {
             hasGetInTouch: Boolean(dr?.querySelector('.sf-drawer-cta')) && /Get in touch/i.test(dr?.querySelector('.sf-drawer-cta')?.textContent || ''),
             hasEmail: Boolean(dr?.querySelector('.sf-drawer-email')?.getAttribute('href')?.startsWith('mailto:')),
             socialsCount: socials.length,
+            expectedSocials,
             socialsStacked
           };
         })()`);
@@ -2826,8 +2847,9 @@ async function runSuite() {
             drawerOpened.footBorderTopStyle === "dashed" &&
             drawerOpened.hasGetInTouch &&
             drawerOpened.hasEmail &&
-            drawerOpened.socialsCount >= 3 &&
-            drawerOpened.socialsStacked,
+            drawerOpened.socialsCount >= 1 &&
+            drawerOpened.socialsCount === drawerOpened.expectedSocials &&
+            (drawerOpened.socialsCount < 2 || drawerOpened.socialsStacked),
           "B (Mobile 390x844): Tapping Menu = opens fullscreen dark #sfDrawer with 3 links (Work/Lab/Contact), dashed divider, Get in touch, email & vertical socials",
           JSON.stringify(drawerOpened)
         );
@@ -3002,14 +3024,12 @@ async function runSuite() {
         await page.scrollTopAndExpandHeader();
       }
       if (route === "/work") {
-        const stBlinds = await page.evalJS(`(async () => {
-          const ctrl = window.__loft.portfolio.getActiveBlindsController();
-          if (!ctrl) return { ok: false };
-          ctrl.goToCase(1, false);
-          await new Promise((r) => setTimeout(r, 950));
-          return { ok: ctrl.getActiveIndex() === 1, idx: ctrl.getActiveIndex() };
+        const stWorkGrid = await page.evalJS(`(() => {
+          const cards = document.querySelectorAll('#sfMain .sf-work-card').length;
+          const filters = document.querySelectorAll('#sfMain .sf-work-filter').length;
+          return { ok: cards === 5 && filters === 6, cards, filters };
         })()`);
-        check(stBlinds.ok, "C3: Standalone /work Venetian Blinds controller switches to case 1", JSON.stringify(stBlinds));
+        check(stWorkGrid.ok, "C3: Standalone /work renders 5 square portfolio cards and 6 category filters", JSON.stringify(stWorkGrid));
       }
     }
 
@@ -3245,7 +3265,7 @@ async function runSuite() {
         heroCta: document.querySelector('#sfMain .sf-hero-cta .sf-roll-line')?.textContent || '',
         tags: txt('#sfMain .sf-hero-services'),
         casesLabel: txt('#sfMain .sf-cases-label'),
-        seeAll: document.querySelector('#sfMain .sf-cases-more .sf-roll-line')?.textContent || '',
+        filterAll: document.querySelector('#sfMain .sf-work-filter[data-sf-filter-key="all"] span:first-child')?.textContent?.trim() || '',
         expKicker: txt('#sfMain .sf-exp-kicker'),
         expTitles,
         labLabel: txt('#sfMain .sf-home-lab-head .sf-label-upper'),
@@ -3266,7 +3286,7 @@ async function runSuite() {
     );
     check(
       idHome.hero === "Saat gagasan menemukan wujudnya" && idHome.heroCta === "Hubungi kami" && /DESAIN GERAK/.test(idHome.tags) && /SINEMA/.test(idHome.tags) &&
-        idHome.casesLabel === D.ui.selectedWorkLabel && idHome.seeAll === D.ui.seeAll && idHome.expKicker === D.ui.expertiseKicker &&
+        idHome.casesLabel === D.ui.selectedWorkLabel && idHome.filterAll === D.ui.workFilterAll && idHome.expKicker === D.ui.expertiseKicker &&
         idHome.expTitles.length === 6 && idHome.expTitles[0] === "Grafika 3D" && idHome.expTitles[5] === "Animasi Generatif" &&
         idHome.labLabel === "RUANG EKSPERIMEN" && idHome.labCta === "Masuk ruang eksperimen" &&
         idHome.footerCta.replace(/\s+/g, "") === D.ui.footerCtaLines.join("").replace(/\s+/g, "") && /Hak Cipta Dilindungi/.test(idHome.credit) && idHome.visionRole === "Pendiri & Pengarah Kreatif",
@@ -3369,15 +3389,19 @@ async function runSuite() {
     const idWork = await page.evalJS(`({
       label: document.querySelector('#sfMain .sf-cases-label')?.textContent || '',
       heading: document.querySelector('#sfMain .sf-cases-heading')?.textContent || '',
-      explore: document.querySelector('#sfMain .sf-case-slide .sf-btn-primary .sf-roll-line')?.textContent || '',
-      tagsKey: document.querySelector('#sfMain .sf-case-meta-key')?.textContent || '',
-      review: document.querySelector('#sfMain .sf-case-review-label')?.textContent || ''
+      filterAll: document.querySelector('#sfMain .sf-work-filter[data-sf-filter-key="all"] span:first-child')?.textContent?.trim() || '',
+      firstCategory: document.querySelector('#sfMain .sf-work-card-category')?.textContent?.trim() || '',
+      cardCount: document.querySelectorAll('#sfMain .sf-work-card').length
     })`);
     const workOv = await page.checkOverflow();
     check(
-      idWork.label === D.ui.workLabel && idWork.heading === D.ui.workHeading.join("") && idWork.explore === D.ui.exploreCase &&
-        idWork.tagsKey === D.ui.tagsKey && idWork.review === "Catatan Sutradara" && workOv.ok,
-      "D9: ID /work renders localized label, heading, case meta, director note and CTA with zero overflow",
+      idWork.label === D.ui.workLabel &&
+        idWork.heading === D.ui.workHeading.join("") &&
+        idWork.filterAll === D.ui.workFilterAll &&
+        idWork.firstCategory === "Film & Video" &&
+        idWork.cardCount === 5 &&
+        workOv.ok,
+      "D9: ID /work renders localized label, heading, category filters, and 5 square cards with zero overflow",
       JSON.stringify(idWork)
     );
     await page.screenshot("work-id.jpg");
@@ -3439,12 +3463,14 @@ async function runSuite() {
     await page.waitForRoute("/contact");
     const idContact = await page.evalJS(`(() => {
       const labels = Array.from(document.querySelectorAll('#sfMain .sf-contact-layout .sf-label-upper')).map((e) => e.textContent.trim());
+      const expectedEmail = String(window.TITIK_GUGAT_PORTFOLIO?.brand?.email || 'hello@titikgugat.my.id').trim();
       return {
         labels,
         heading: document.querySelector('#sfMain .sf-contact-heading')?.textContent || '',
         send: document.querySelector('#sfMain .sf-contact-cta .sf-roll-line')?.textContent || '',
         copy: document.getElementById('sfCopyEmailBtn')?.textContent?.trim() || '',
         mailto: document.getElementById('sfContactEmailLink')?.getAttribute('href') || '',
+        expectedMailto: 'mailto:' + expectedEmail,
         forms: document.querySelectorAll('#site form, #site input, #site textarea').length
       };
     })()`);
@@ -3457,7 +3483,7 @@ async function runSuite() {
     check(
       ["KONTAK", "BASIS STUDIO", "KETERSEDIAAN", "SUREL LANGSUNG", D.ui.disciplinesLabel, D.ui.channelsLabel].every((l) => idContact.labels.includes(l)) &&
         idContact.heading === "Punya gagasan?Mari kita wujudkan." && idContact.send === D.ui.sendEmail && idContact.copy === D.ui.copyEmail &&
-        idCopied === D.ui.copied && idContact.mailto === "mailto:hello@titikgugat.my.id" && idContact.forms === 0 && contactLeaks.length === 0 && contactOv.ok,
+        idCopied === D.ui.copied && idContact.mailto === idContact.expectedMailto && !idContact.mailto.includes("%40") && idContact.forms === 0 && contactLeaks.length === 0 && contactOv.ok,
       "D11: ID /contact renders native labels, Kirim surel / Salin surel -> Tersalin, zero forms, zero English leftovers",
       JSON.stringify({ idContact, idCopied, contactLeaks })
     );

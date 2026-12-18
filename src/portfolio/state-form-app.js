@@ -250,6 +250,9 @@
       expertiseKicker: "EXPERTISE",
       workLabel: "WORK",
       workHeading: ["We love", "every project"],
+      workFilterAll: "All",
+      workFilterAria: "Filter projects by category",
+      workSeeMore: "See More",
       tagsKey: "Tags",
       industryKey: "Industry",
       defaultReviewLabel: "Production Note",
@@ -464,6 +467,8 @@
     var heroRibbon = null;
     var activeBlinds = null;
     var activeExpertise = null;
+    var activeGridCleanups = [];
+    var portfolioFilterState = { home: "all", work: "all" };
     var currentCaseDetailPlates = [];
 
     var brandInit = getBrand();
@@ -861,6 +866,11 @@
         activeExpertise = null;
       }
 
+      for (var g = 0; g < activeGridCleanups.length; g++) {
+        try { activeGridCleanups[g](); } catch (_e5) {}
+      }
+      activeGridCleanups = [];
+
       pauseAllVideos();
     }
 
@@ -1246,6 +1256,296 @@
     }
 
     /* =====================================================================
+     * SHARED VIEW BUILDERS (3-Column Square Portfolio Grid + Category Filter)
+     * ===================================================================== */
+
+    function normalizeCategoryKey(raw) {
+      return String(raw || "")
+        .toLowerCase()
+        .replace(/&/g, " and ")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "uncategorized";
+    }
+
+    function buildBaseCategoryMap() {
+      var raw = getRawConfig();
+      var baseList = Array.isArray(raw.cases) && raw.cases.length
+        ? raw.cases
+        : (Array.isArray(raw.projects) ? raw.projects : []);
+      var map = {};
+      for (var i = 0; i < baseList.length; i++) {
+        var c = baseList[i];
+        if (c && c.slug) {
+          map[c.slug] = normalizeCategoryKey(c.category || (Array.isArray(c.tags) && c.tags[0]) || "");
+        }
+      }
+      return map;
+    }
+
+    function getCaseCategoryKey(item, baseMap) {
+      if (!item || typeof item !== "object") return "uncategorized";
+      if (item.slug && baseMap && baseMap[item.slug]) {
+        return baseMap[item.slug];
+      }
+      return normalizeCategoryKey(item.categoryKey || item.category || (Array.isArray(item.tags) && item.tags[0]) || "");
+    }
+
+    function deriveCategories(caseList, ui, baseMap) {
+      var cats = [{ key: "all", label: ui.workFilterAll || "All", count: caseList.length }];
+      var byKey = {};
+      for (var i = 0; i < caseList.length; i++) {
+        var item = caseList[i];
+        if (!item) continue;
+        var key = getCaseCategoryKey(item, baseMap);
+        if (!byKey[key]) {
+          var label = String(item.category || "").trim() || key;
+          var entry = { key: key, label: label, count: 1 };
+          byKey[key] = entry;
+          cats.push(entry);
+        } else {
+          byKey[key].count += 1;
+        }
+      }
+      return cats;
+    }
+
+    function formatGridCount(n) {
+      return n < 10 ? "0" + String(n) : String(n);
+    }
+
+    function renderPortfolioGridCard(item, idx, baseMap, ui) {
+      var catKey = getCaseCategoryKey(item, baseMap);
+      var catLabel = String(item.category || "").trim();
+      var yearLabel = String(item.year || "2026").trim();
+      var mediaHtml = renderMedia(
+        item.cardMedia || item.heroMedia,
+        item.cardVideo || item.heroVideo,
+        (item.title || "Project") + " showcase frame",
+        idx < 3,
+        "",
+        ui.mediaUnavailable,
+        item.cardObjectPosition
+      );
+      return (
+        '<button type="button" class="sf-work-card" data-sf-route="/work/' + esc(item.slug) +
+        '" data-sf-case-slug="' + esc(item.slug) +
+        '" data-sf-cat-key="' + esc(catKey) + '">' +
+          '<div class="sf-work-card-media">' +
+            mediaHtml +
+          "</div>" +
+          '<div class="sf-work-card-overlay">' +
+            '<div class="sf-work-card-panel">' +
+              '<div class="sf-work-card-meta">' +
+                '<span class="sf-work-card-category">' + esc(catLabel) + "</span>" +
+                '<span class="sf-work-card-year sf-num">' + esc(yearLabel) + "</span>" +
+              "</div>" +
+              '<div class="sf-work-card-head">' +
+                '<h3 class="sf-work-card-title">' + esc(item.title || "") + "</h3>" +
+                '<span class="sf-work-card-arrow" aria-hidden="true">' + rollupArrow(BENT_ARROW_SVG) + "</span>" +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+        "</button>"
+      );
+    }
+
+    function renderPortfolioGridMoreButton(ui) {
+      return (
+        '<button type="button" class="sf-btn-primary" data-sf-route="/work">' +
+          rollupText(ui.workSeeMore || "See More") + rollupArrow(BENT_ARROW_SVG) +
+        "</button>"
+      );
+    }
+
+    function renderPortfolioGridSection(labelText, headingLines, caseList, options) {
+      var ui = getUI();
+      var optsGrid = options || {};
+      var list = Array.isArray(caseList) ? caseList.filter(Boolean) : [];
+      var sectionId = optsGrid.sectionId || "work";
+      var maxItems = typeof optsGrid.maxItems === "number" ? optsGrid.maxItems : Infinity;
+      var showMoreWhenExceeded = Boolean(optsGrid.showMoreWhenExceeded);
+      var showFilter = optsGrid.showFilter !== false;
+      var baseMap = buildBaseCategoryMap();
+      var categories = deriveCategories(list, ui, baseMap);
+
+      var activeKey = portfolioFilterState[sectionId] || "all";
+      var keyExists = false;
+      for (var ci = 0; ci < categories.length; ci++) {
+        if (categories[ci].key === activeKey) {
+          keyExists = true;
+          break;
+        }
+      }
+      if (!keyExists) {
+        activeKey = "all";
+        portfolioFilterState[sectionId] = "all";
+      }
+
+      var filtered = activeKey === "all"
+        ? list
+        : list.filter(function (item) {
+            return getCaseCategoryKey(item, baseMap) === activeKey;
+          });
+      var visible = isFinite(maxItems) ? filtered.slice(0, maxItems) : filtered;
+      var hasMore = showMoreWhenExceeded && filtered.length > maxItems;
+
+      var filterHtml = showFilter && categories.length > 1
+        ? '<div class="sf-work-filters" role="group" aria-label="' + esc(ui.workFilterAria) + '">' +
+            categories.map(function (cat) {
+              var isAct = cat.key === activeKey;
+              return (
+                '<button type="button" class="sf-work-filter' + (isAct ? " is-active" : "") +
+                '" data-sf-filter-key="' + esc(cat.key) +
+                '" aria-pressed="' + (isAct ? "true" : "false") + '">' +
+                  '<span>' + esc(cat.label) + '</span>' +
+                  '<span class="sf-work-filter-count sf-num">' + formatGridCount(cat.count) + '</span>' +
+                "</button>"
+              );
+            }).join("") +
+          "</div>"
+        : "";
+
+      var cardsHtml = visible.length
+        ? visible.map(function (item, idx) {
+            return renderPortfolioGridCard(item, idx, baseMap, ui);
+          }).join("")
+        : '<p class="sf-work-empty sf-label-upper">' + esc(ui.noCases) + "</p>";
+
+      var moreHtml =
+        '<div class="sf-work-more" data-sf-grid-more' + (hasMore ? "" : " hidden") + ">" +
+          (hasMore ? renderPortfolioGridMoreButton(ui) : "") +
+        "</div>";
+
+      return (
+        '<section class="sf-work-section" data-sf-portfolio-grid="' + esc(sectionId) +
+        '" data-sf-grid-max="' + (isFinite(maxItems) ? String(maxItems) : "all") +
+        '" data-sf-grid-show-more="' + (showMoreWhenExceeded ? "1" : "0") + '">' +
+          '<div class="sf-cases-header">' +
+            '<div class="sf-cases-label">' + esc(labelText) + "</div>" +
+            '<h2 class="sf-cases-heading">' +
+              headingLines.map(function (line) { return "<span>" + esc(line) + "</span>"; }).join("") +
+            "</h2>" +
+          "</div>" +
+          filterHtml +
+          '<div class="sf-work-grid" data-sf-grid-cards>' +
+            cardsHtml +
+          "</div>" +
+          moreHtml +
+        "</section>"
+      );
+    }
+
+    function pauseVideosIn(root) {
+      if (!root) return;
+      var vids = root.querySelectorAll("video");
+      for (var i = 0; i < vids.length; i++) {
+        try { vids[i].pause(); } catch (_err) {}
+      }
+    }
+
+    function playVisibleVideosIn(root) {
+      if (!root) return;
+      var vids = root.querySelectorAll("video");
+      for (var i = 0; i < vids.length; i++) {
+        var vid = vids[i];
+        try {
+          vid.muted = true;
+          vid.loop = true;
+          vid.playsInline = true;
+          var p = vid.play();
+          if (p && typeof p.catch === "function") p.catch(function () {});
+        } catch (_err) {}
+      }
+    }
+
+    function getCasesForGridSection(sectionId) {
+      var allCases = getCases();
+      if (sectionId === "home") {
+        var featured = allCases.filter(function (c) { return c && c.featured !== false; });
+        return featured.length ? featured : allCases;
+      }
+      return allCases;
+    }
+
+    function mountPortfolioGrids() {
+      var sections = elMain ? elMain.querySelectorAll("[data-sf-portfolio-grid]") : [];
+      for (var s = 0; s < sections.length; s++) {
+        (function (sec) {
+          var sectionId = sec.getAttribute("data-sf-portfolio-grid") || "work";
+          var maxAttr = sec.getAttribute("data-sf-grid-max");
+          var maxItems = maxAttr === "all" || !maxAttr ? Infinity : (parseInt(maxAttr, 10) || Infinity);
+          var showMoreWhenExceeded = sec.getAttribute("data-sf-grid-show-more") === "1";
+          var gridEl = sec.querySelector("[data-sf-grid-cards]");
+          var moreEl = sec.querySelector("[data-sf-grid-more]");
+          var filterBar = sec.querySelector(".sf-work-filters");
+
+          playVisibleVideosIn(gridEl);
+
+          if (!filterBar) return;
+
+          function onFilterClick(ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest("[data-sf-filter-key]") : null;
+            if (!btn || !filterBar.contains(btn)) return;
+            ev.preventDefault();
+
+            var nextKey = btn.getAttribute("data-sf-filter-key") || "all";
+            if (portfolioFilterState[sectionId] === nextKey) return;
+            portfolioFilterState[sectionId] = nextKey;
+
+            var btns = filterBar.querySelectorAll("[data-sf-filter-key]");
+            for (var bi = 0; bi < btns.length; bi++) {
+              var isAct = btns[bi].getAttribute("data-sf-filter-key") === nextKey;
+              btns[bi].classList.toggle("is-active", isAct);
+              btns[bi].setAttribute("aria-pressed", isAct ? "true" : "false");
+            }
+
+            pauseVideosIn(gridEl);
+
+            var ui = getUI();
+            var baseMap = buildBaseCategoryMap();
+            var sourceList = getCasesForGridSection(sectionId);
+            var filtered = nextKey === "all"
+              ? sourceList
+              : sourceList.filter(function (item) {
+                  return getCaseCategoryKey(item, baseMap) === nextKey;
+                });
+            var visible = isFinite(maxItems) ? filtered.slice(0, maxItems) : filtered;
+            var hasMore = showMoreWhenExceeded && filtered.length > maxItems;
+
+            if (gridEl) {
+              gridEl.innerHTML = visible.length
+                ? visible.map(function (item, idx) {
+                    return renderPortfolioGridCard(item, idx, baseMap, ui);
+                  }).join("")
+                : '<p class="sf-work-empty sf-label-upper">' + esc(ui.noCases) + "</p>";
+              playVisibleVideosIn(gridEl);
+            }
+
+            if (moreEl) {
+              if (hasMore) {
+                moreEl.innerHTML = renderPortfolioGridMoreButton(ui);
+                moreEl.hidden = false;
+              } else {
+                moreEl.innerHTML = "";
+                moreEl.hidden = true;
+              }
+            }
+
+            if (sfSmooth && typeof sfSmooth.sync === "function") {
+              sfSmooth.sync();
+            }
+          }
+
+          filterBar.addEventListener("click", onFilterClick);
+          activeGridCleanups.push(function () {
+            filterBar.removeEventListener("click", onFilterClick);
+            pauseVideosIn(gridEl);
+          });
+        })(sections[s]);
+      }
+    }
+
+    /* =====================================================================
      * PAGE 1: HOME (/)
      * ===================================================================== */
 
@@ -1258,7 +1558,7 @@
       var homeLab = activeCfg.homeLab || {};
       var allCases = getCases();
       var featured = allCases.filter(function (c) { return c && c.featured !== false; });
-      var selectedCases = (featured.length ? featured : allCases).slice(0, 3);
+      var homeCases = featured.length ? featured : allCases;
       var headlineLines = Array.isArray(hero.headlineLines) && hero.headlineLines.length
         ? hero.headlineLines
         : ["Where", "ideas take", "shape"];
@@ -1314,12 +1614,11 @@
               '<div class="sf-vision-warp" id="sfVisionWarp"></div>' +
             "</div>" +
           "</section>" +
-          renderCasesSection(ui.selectedWorkLabel, selectedHeading, selectedCases) +
-          '<div class="sf-cases-more">' +
-            '<button type="button" class="sf-link-btn" data-sf-route="/work">' +
-              rollupText(ui.seeAll) + rollupArrow(BENT_ARROW_SVG) +
-            "</button>" +
-          "</div>" +
+          renderPortfolioGridSection(ui.selectedWorkLabel, selectedHeading, homeCases, {
+            sectionId: "home",
+            maxItems: 6,
+            showMoreWhenExceeded: true
+          }) +
           '<section class="sf-expertise" id="sfExpertiseSection">' +
             '<div class="sf-exp-kicker sf-label-upper">' + esc(ui.expertiseKicker) + "</div>" +
             '<div class="sf-expertise-grid">' +
@@ -1384,7 +1683,11 @@
       var workHeading = Array.isArray(ui.workHeading) && ui.workHeading.length
         ? ui.workHeading
         : DEFAULT_UI.workHeading;
-      return renderCasesSection(ui.workLabel, workHeading, getCases());
+      return renderPortfolioGridSection(ui.workLabel, workHeading, getCases(), {
+        sectionId: "work",
+        maxItems: Infinity,
+        showMoreWhenExceeded: false
+      });
     }
 
     /* =====================================================================
@@ -1733,7 +2036,7 @@
     function mountRouteEffects(route) {
       var activeCfg = getConfig();
 
-      /* Mount Venetian Blinds Case Stage on /, /work, /work/:slug */
+      /* Mount Venetian Blinds Case Stage on /work/:slug (Explore more projects) */
       var blindsTrack = elMain.querySelector("[data-sf-blinds-track]");
       if (blindsTrack && typeof SF.mountCaseBlindsStage === "function") {
         activeBlinds = SF.mountCaseBlindsStage(blindsTrack, container, sfSmooth, {
@@ -1741,6 +2044,8 @@
           isPreloaderActive: isPreloaderBlocked
         });
       }
+
+      mountPortfolioGrids();
 
       if (route === "/") {
         var heroEl = elMain.querySelector("#sfHeroRibbon");
@@ -2392,6 +2697,8 @@
       syncOverlayInert();
 
       cleanupRouteEffects();
+      portfolioFilterState.home = "all";
+      portfolioFilterState.work = "all";
 
       if (scrollLogo && typeof scrollLogo.destroy === "function") {
         scrollLogo.destroy();
