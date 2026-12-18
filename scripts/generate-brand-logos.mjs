@@ -16,11 +16,11 @@ const MEDIA_DIR = path.join(ROOT, "public", "media");
 
 const WORDMARK_SRC =
   process.env.TG_WORDMARK_SRC ||
-  "C:\\Users\\CREATIVE MEP\\.gemini\\antigravity\\brain\\d201d17c-e60b-4f97-b544-348efa352b1f\\.user_uploaded\\media_1795683750956_3e910c98.png";
+  path.join(os.homedir(), "Downloads", "tg-wordmark-src.png");
 
 const MARK_SRC =
   process.env.TG_MARK_SRC ||
-  "C:\\Users\\CREATIVE MEP\\.gemini\\antigravity\\brain\\d201d17c-e60b-4f97-b544-348efa352b1f\\.user_uploaded\\media_1795683828594_754bbea7.png";
+  path.join(os.homedir(), "Downloads", "tg-mark-src.png");
 
 /* ============================================================================
  * Minimal RGBA PNG Decoder & Encoder (8-bit RGBA, colorType 6)

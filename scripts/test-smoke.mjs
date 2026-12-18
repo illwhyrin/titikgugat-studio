@@ -55,16 +55,10 @@ const CHROME_PATH =
 
 const STANDALONE_HTML =
   process.env.STANDALONE_HTML ||
-  "C:\\Users\\CREATIVE MEP\\Downloads\\titik_gugat_titikgugat_my_id.html";
-
-const DEFAULT_SCRATCH_SCREENSHOTS =
-  "C:\\Users\\CREATIVE MEP\\.gemini\\antigravity\\brain\\d201d17c-e60b-4f97-b544-348efa352b1f\\scratch\\qa-screenshots-v2";
+  path.join(os.homedir(), "Downloads", "titik_gugat_titikgugat_my_id.html");
 
 const SCREENSHOT_DIR =
-  process.env.QA_SCREENSHOT_DIR ||
-  (fs.existsSync(path.dirname(DEFAULT_SCRATCH_SCREENSHOTS))
-    ? DEFAULT_SCRATCH_SCREENSHOTS
-    : path.join(ROOT, ".qa-screenshots-v2"));
+  process.env.QA_SCREENSHOT_DIR || path.join(ROOT, ".qa-screenshots-v2");
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
