@@ -1440,7 +1440,14 @@ async function runSuite() {
     );
 
     // Mid-Scroll Glossy Orange Wordmark -> TG Mark Morph Verification (y=140)
-    await page.scrollSiteTo(140, 420);
+    await page.scrollSiteTo(140, 220);
+    await page.waitFor(
+      `(() => {
+        const s = window.__loft.portfolio.getScrollLogoController?.()?.getState?.();
+        return Boolean(s && Math.abs(s.morphProgress - s.targetProgress) < 0.05);
+      })()`,
+      { timeout: 4000, interval: 40, label: "mid-scroll logo morph settle" }
+    );
     const midLogoMorph = await page.evalJS(`(() => {
       const ctrl = window.__loft.portfolio.getScrollLogoController?.()?.getState?.() || null;
       const t9 = document.querySelector('#sfScrollLogoBtn [data-sf-ch="T9"]');
@@ -1760,7 +1767,18 @@ async function runSuite() {
       JSON.stringify(expMeta)
     );
 
-    await page.clickSelector('[data-sf-exp-btn="0"]');
+    const hoverExpBtn = async (idx) => {
+      const pt = await page.evalJS(`(() => {
+        const el = document.querySelector('[data-sf-exp-btn="${idx}"]');
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        const r = el.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      })()`);
+      if (!pt) throw new Error('Missing [data-sf-exp-btn="' + idx + '"]');
+      await page.moveMouse(pt.x, pt.y);
+    };
+    await hoverExpBtn(0);
     await sleep(260);
     const exp0 = await page.evalJS(`(() => {
       const line = document.querySelector('#sfExpertiseSection .sf-exp-line');
@@ -1774,7 +1792,7 @@ async function runSuite() {
       };
     })()`);
 
-    await page.clickSelector('[data-sf-exp-btn="2"]');
+    await hoverExpBtn(2);
     await sleep(480);
     const exp2 = await page.evalJS(`(() => {
       const line = document.querySelector('#sfExpertiseSection .sf-exp-line');
@@ -1820,6 +1838,7 @@ async function runSuite() {
       `exp0=${JSON.stringify(exp0)}, exp2=${JSON.stringify(exp2)}`
     );
     await page.screenshot("home-expertise.jpg");
+    await page.moveMouse(10, 450);
 
     await sleep(980);
     await page.evalJS(`(() => {
@@ -1933,7 +1952,45 @@ async function runSuite() {
       `clickedSlug=${ribbonTarget.slug}, route=${ribbonNavRoute}`
     );
 
-    // Return to / and click top nav "Work" to test PageCurtain (#262626) -> /work
+    // Return to / to test Expertise -> /work category navigation and then Header "Work" -> /work
+    await page.evalJS(`window.__loft.portfolio.navigate('/', true);`);
+    await page.waitForRoute("/");
+
+    /* A3c: Expertise Item Click (EN) -> navigates to /work with matching category filter active */
+    await page.evalJS(`document.getElementById('sfExpertiseSection')?.scrollIntoView({ block: 'center', behavior: 'instant' });`);
+    await sleep(220);
+    const expToWork = await page.navigateWithCurtainCheck(
+      () => page.clickSelector('[data-sf-exp-btn="0"]'),
+      "/work"
+    );
+    const expWorkEn = await page.evalJS(`(() => {
+      const grid = document.querySelector('#sfMain [data-sf-portfolio-grid="work"]');
+      const activeFilter = grid?.querySelector('.sf-work-filter.is-active');
+      const cards = Array.from(grid?.querySelectorAll('.sf-work-card') || []);
+      return {
+        route: window.__loft.portfolio.getRoute(),
+        filterKey: activeFilter?.getAttribute('data-sf-filter-key') || '',
+        ariaPressed: activeFilter?.getAttribute('aria-pressed') || '',
+        cardCount: cards.length,
+        slugs: cards.map((c) => c.getAttribute('data-sf-case-slug')),
+        webglCount: window.__loft.portfolio.getActiveWebGLCount()
+      };
+    })()`);
+    const expWorkEnOv = await page.checkOverflow();
+    check(
+      expToWork.curtainSample.covering &&
+        expWorkEn.route === "/work" &&
+        expWorkEn.filterKey === "3d-and-cgi" &&
+        expWorkEn.ariaPressed === "true" &&
+        expWorkEn.cardCount === 1 &&
+        expWorkEn.slugs[0] === "obsidian" &&
+        expWorkEn.webglCount === 0 &&
+        expWorkEnOv.ok,
+      "A3c: Clicking EN Expertise '(01) 3D & CGI' navigates to /work with 3d-and-cgi filter active, 1 card (obsidian), WebGL === 0 & zero overflow",
+      JSON.stringify({ expWorkEn, ov: expWorkEnOv })
+    );
+    await page.clickSelector('#sfMain [data-sf-portfolio-grid="work"] .sf-work-filter[data-sf-filter-key="all"]');
+    await sleep(120);
     await page.evalJS(`window.__loft.portfolio.navigate('/', true);`);
     await page.waitForRoute("/");
     await page.scrollTopAndExpandHeader();
@@ -3381,6 +3438,46 @@ async function runSuite() {
     await page.pressEscape();
     await page.moveMouse(10, 450);
     await sleep(320);
+
+    /* D8b: Clicking ID Expertise '(03) Film & Video' navigates to /work with 'videos' filter active */
+    await page.evalJS(`document.getElementById('sfExpertiseSection')?.scrollIntoView({ block: 'center', behavior: 'instant' });`);
+    await sleep(220);
+    await page.clickSelector('[data-sf-exp-btn="2"]');
+    await page.waitForRoute("/work");
+    await sleep(260);
+    const expWorkId = await page.evalJS(`(() => {
+      const grid = document.querySelector('#sfMain [data-sf-portfolio-grid="work"]');
+      const activeFilter = grid?.querySelector('.sf-work-filter.is-active');
+      const cards = Array.from(grid?.querySelectorAll('.sf-work-card') || []);
+      return {
+        lang: document.documentElement.lang,
+        route: window.__loft.portfolio.getRoute(),
+        filterKey: activeFilter?.getAttribute('data-sf-filter-key') || '',
+        filterLabel: activeFilter?.querySelector('span')?.textContent?.trim() || '',
+        ariaPressed: activeFilter?.getAttribute('aria-pressed') || '',
+        cardCount: cards.length,
+        slugs: cards.map((c) => c.getAttribute('data-sf-case-slug')),
+        firstCat: cards[0]?.querySelector('.sf-work-card-category')?.textContent?.trim() || '',
+        webglCount: window.__loft.portfolio.getActiveWebGLCount()
+      };
+    })()`);
+    const expWorkIdOv = await page.checkOverflow();
+    check(
+      expWorkId.lang === "id" &&
+        expWorkId.route === "/work" &&
+        expWorkId.filterKey === "videos" &&
+        expWorkId.filterLabel === "Film & Video" &&
+        expWorkId.ariaPressed === "true" &&
+        expWorkId.cardCount === 1 &&
+        expWorkId.slugs[0] === "kinetic" &&
+        expWorkId.firstCat === "Film & Video" &&
+        expWorkId.webglCount === 0 &&
+        expWorkIdOv.ok,
+      "D8b: Clicking ID Expertise '(03) Film & Video' navigates to /work with videos filter active (Film & Video), 1 card (kinetic), WebGL === 0 & zero overflow",
+      JSON.stringify({ expWorkId, ov: expWorkIdOv })
+    );
+    await page.clickSelector('#sfMain [data-sf-portfolio-grid="work"] .sf-work-filter[data-sf-filter-key="all"]');
+    await sleep(150);
 
     /* D9: /work and /work/kinetic in ID */
     await page.evalJS(`window.__loft.portfolio.navigate('/work', true);`);

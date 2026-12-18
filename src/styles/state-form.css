@@ -3006,3 +3006,79 @@
     transform: none !important;
   }
 }
+
+/* === EXPERTISE -> /WORK CATEGORY INTERACTIVE REFINEMENTS === */
+#site .sf-exp-preview-img {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+#site .sf-exp-preview-img:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+  border-radius: 0;
+}
+
+#site .sf-exp-preview-img .sf-media-el {
+  transition: transform 0.45s var(--sf-ease-glide);
+  will-change: transform;
+}
+
+#site .sf-exp-item {
+  position: relative;
+  max-width: 100%;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+#site .sf-exp-item::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.72);
+  transform: scaleX(0);
+  transform-origin: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.24s var(--sf-ease), opacity 0.24s var(--sf-ease);
+}
+
+#site .sf-exp-item:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+  border-radius: 0;
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #site .sf-exp-item:hover::after {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+
+  #site .sf-exp-item:hover:active {
+    transform: scale(0.97);
+  }
+
+  #site .sf-exp-preview-img:hover .sf-media-el {
+    transform: scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #site .sf-exp-item::after,
+  #site .sf-exp-preview-img .sf-media-el {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  #site .sf-exp-preview-img:hover .sf-media-el {
+    transform: none !important;
+  }
+}

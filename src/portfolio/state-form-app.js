@@ -696,16 +696,7 @@
     if (elDrawer) elDrawer.inert = true;
     if (elLightbox) elLightbox.inert = true;
 
-    /* Mount persistent 25fps film grain once, toggled active only when open */
-    if (typeof SF.mountFilmGrain === "function") {
-      filmGrain = SF.mountFilmGrain(container, {
-        opacity: 0.54,
-        fps: 25,
-        contrast: 0.25,
-        zIndex: 40
-      });
-      filmGrain.setActive(false);
-    }
+    /* Film grain overlay disabled per design preference */
 
     function pauseAllVideos() {
       var vids = container.querySelectorAll("video");
@@ -1309,6 +1300,82 @@
       return cats;
     }
 
+    function singularizeCategoryToken(token) {
+      if (!token || token.length <= 3) return token;
+      if (token.slice(-3) === "ies") return token.slice(0, -3) + "y";
+      if (token.slice(-1) === "s" && token.slice(-2) !== "ss") return token.slice(0, -1);
+      return token;
+    }
+
+    function tokenizeCategoryKey(key) {
+      return String(key || "")
+        .split("-")
+        .filter(function (t) { return t && t !== "and"; })
+        .map(singularizeCategoryToken);
+    }
+
+    function resolveExpertiseCategoryKey(expItem, idx, rawExpertise, availableKeys) {
+      if (!Array.isArray(availableKeys) || !availableKeys.length) return "all";
+
+      var baseItem = null;
+      if (Array.isArray(rawExpertise)) {
+        if (expItem && expItem.number) {
+          for (var r = 0; r < rawExpertise.length; r++) {
+            if (rawExpertise[r] && rawExpertise[r].number === expItem.number) {
+              baseItem = rawExpertise[r];
+              break;
+            }
+          }
+        }
+        if (!baseItem && rawExpertise[idx]) {
+          baseItem = rawExpertise[idx];
+        }
+      }
+
+      var rawCandidate =
+        (baseItem && baseItem.category) ||
+        (expItem && expItem.category) ||
+        (baseItem && baseItem.title) ||
+        (expItem && expItem.title) ||
+        "";
+
+      var expKey = normalizeCategoryKey(rawCandidate);
+      if (!expKey || expKey === "uncategorized") return "all";
+
+      /* Tier 1: Exact normalized key match */
+      for (var i = 0; i < availableKeys.length; i++) {
+        if (availableKeys[i] === expKey) return availableKeys[i];
+      }
+
+      /* Tier 2: Singularized key match (e.g. "stage-visuals" -> "stage-visual") */
+      var expTokens = tokenizeCategoryKey(expKey);
+      var expNorm = expTokens.join("-");
+      for (var j = 0; j < availableKeys.length; j++) {
+        if (tokenizeCategoryKey(availableKeys[j]).join("-") === expNorm) {
+          return availableKeys[j];
+        }
+      }
+
+      /* Tier 3: Token subset match (e.g. "videos-and-film" -> "videos") */
+      var bestKey = "";
+      var bestScore = 0;
+      for (var k = 0; k < availableKeys.length; k++) {
+        var catTokens = tokenizeCategoryKey(availableKeys[k]);
+        if (!catTokens.length) continue;
+        var allCatInExp = catTokens.every(function (t) { return expTokens.indexOf(t) !== -1; });
+        var allExpInCat = expTokens.length > 0 && expTokens.every(function (t) { return catTokens.indexOf(t) !== -1; });
+        if (allCatInExp || allExpInCat) {
+          var score = Math.min(catTokens.length, expTokens.length) * 10 + (expTokens[0] === catTokens[0] ? 5 : 0);
+          if (score > bestScore) {
+            bestScore = score;
+            bestKey = availableKeys[k];
+          }
+        }
+      }
+
+      return bestKey || "all";
+    }
+
     function formatGridCount(n) {
       return n < 10 ? "0" + String(n) : String(n);
     }
@@ -1559,6 +1626,19 @@
       var allCases = getCases();
       var featured = allCases.filter(function (c) { return c && c.featured !== false; });
       var homeCases = featured.length ? featured : allCases;
+      var rawCfg = getRawConfig();
+      var rawExpertise = Array.isArray(rawCfg.expertise) ? rawCfg.expertise : [];
+      var baseCatMap = buildBaseCategoryMap();
+      var workCategoryKeys = [];
+      for (var ck = 0; ck < allCases.length; ck++) {
+        var cKey = getCaseCategoryKey(allCases[ck], baseCatMap);
+        if (cKey && workCategoryKeys.indexOf(cKey) === -1) {
+          workCategoryKeys.push(cKey);
+        }
+      }
+      var expertiseFilterKeys = expertise.map(function (item, idx) {
+        return resolveExpertiseCategoryKey(item, idx, rawExpertise, workCategoryKeys);
+      });
       var headlineLines = Array.isArray(hero.headlineLines) && hero.headlineLines.length
         ? hero.headlineLines
         : ["Where", "ideas take", "shape"];
@@ -1626,18 +1706,26 @@
               '<div class="sf-exp-preview-col">' +
                 '<div class="sf-exp-preview-stack">' +
                   expertise.map(function (item, idx) {
+                    var filterKey = expertiseFilterKeys[idx] || "all";
                     return (
-                      '<div class="sf-exp-preview-img" data-sf-exp-img="' + idx + '">' +
+                      '<button type="button" class="sf-exp-preview-img" data-sf-exp-img="' + idx +
+                      '" data-sf-route="/work" data-sf-work-filter="' + esc(filterKey) +
+                      '" aria-label="' + esc(item.title) + ' - ' + esc(ui.navWork) +
+                      '" tabindex="' + (idx === 0 ? "0" : "-1") +
+                      '" aria-hidden="' + (idx === 0 ? "false" : "true") + '">' +
                         renderMedia(item.preview, item.previewVideo || "", item.title, true, "", ui.mediaUnavailable, item.previewPosition) +
-                      "</div>"
+                      "</button>"
                     );
                   }).join("") +
                 "</div>" +
               "</div>" +
               '<div class="sf-exp-list-col" role="list">' +
                 expertise.map(function (item, idx) {
+                  var filterKey = expertiseFilterKeys[idx] || "all";
                   return (
-                    '<button type="button" class="sf-exp-item' + (idx === 0 ? " is-active" : "") + '" data-sf-exp-btn="' + idx + '">' +
+                    '<button type="button" class="sf-exp-item' + (idx === 0 ? " is-active" : "") +
+                    '" data-sf-exp-btn="' + idx +
+                    '" data-sf-route="/work" data-sf-work-filter="' + esc(filterKey) + '">' +
                       esc(item.title) +
                     "</button>"
                   );
@@ -2433,6 +2521,9 @@
 
     function navigate(nextRoute, instant, navOpts) {
       var target = normalizeRoute(nextRoute);
+      if (target === "/work" && navOpts && typeof navOpts.workFilter === "string") {
+        portfolioFilterState.work = navOpts.workFilter || "all";
+      }
       if (preloaderActive) stopPreloader();
       if (desktopMenuOpen) setDesktopMenu(false, true);
       if (drawerOpen) setDrawer(false, true);
@@ -2557,7 +2648,13 @@
       var routeBtn = target.closest("[data-sf-route]");
       if (routeBtn) {
         ev.preventDefault();
-        navigate(routeBtn.getAttribute("data-sf-route"));
+        var nextRoute = routeBtn.getAttribute("data-sf-route");
+        var workFilterAttr = routeBtn.getAttribute("data-sf-work-filter");
+        if (workFilterAttr !== null) {
+          navigate(nextRoute, false, { workFilter: workFilterAttr || "all" });
+        } else {
+          navigate(nextRoute);
+        }
         return;
       }
 

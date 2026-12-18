@@ -3535,6 +3535,11 @@
         var img = previewImgs[m];
         var isTarget = m === nextIdx;
         var isPrev = m === prevIdx;
+        img.style.pointerEvents = isTarget ? "auto" : "none";
+        img.setAttribute("aria-hidden", isTarget ? "false" : "true");
+        if (img.tagName === "BUTTON" || img.hasAttribute("tabindex")) {
+          img.tabIndex = isTarget ? 0 : -1;
+        }
 
         if (isTarget) {
           img.style.zIndex = "3";

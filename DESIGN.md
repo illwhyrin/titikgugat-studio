@@ -89,10 +89,10 @@ Generated deterministically by `scripts/generate-brand-logos.mjs`:
 3. **WebGL2 WarpLogo (`mountWarpSurface`):** Interactive FBM + lens + 7-tap chromatic shader rendering the Vision statement on `/`.
 4. **3-Column Square Portfolio Grid + Category Filter Bar (`.sf-work-section` on `/` and `/work`):** Sharp `0px` square (`1:1`) case cards with hover-reveal dark glass metadata panel (`backdrop-filter: blur(16px)`, persistent bottom strip on touch devices), tabular category filter counts (`All`, `Videos`, `Photography`, `3D & CGI`, `Stage Visual`, `AI Animation` / localized in `ID`), 3 columns on desktop (`>= 1200px`), 2 on tablet (`810–1199px`), 1 on mobile (`<= 809px`), capped at 6 tiles on Home with a `See More` CTA when featured cases exceed 6.
 5. **8-Slat Venetian Blinds Case Stage (`mountCaseBlindsStage` on `/work/:slug` "Explore more projects"):** Full-viewport sticky case switcher driven by wheel/scroll with 8 animated `linear-gradient` mask slats.
-5. **Pinned 3-Column Expertise Matrix (`mountExpertiseScroll`):** Left 5:4 preview stack, center discipline wheel, right description + index, tied together by a GPU-translated dashed `.sf-exp-line`.
-6. **Home Lab Corridor:** Perspective receding card ring (`perspectiveOrigin: 50% 48%`) with a faded center void behind `Made out of curiosity`.
-7. **Film Grain (`mountFilmGrain`):** Persistent `25fps` `128x128` monochrome canvas grain (`opacity: 0.54`, paused when portfolio closes).
-8. **Fullscreen Lightbox (`#sfLightbox`):** Minimal backdrop (`rgba(10, 10, 10, 0.92)`, `blur(8px)`), zero chrome bars. Images close on backdrop/stage click or `Escape` with `0px` scroll jump. Videos render with native `controls` (`max-width: min(92vw, 1360px); max-height: 86vh; cursor: default;`) and ignore clicks inside `<video>` so scrubbing/unmuting never dismisses the modal.
+6. **Pinned 3-Column Expertise Matrix (`mountExpertiseScroll`):** Left 5:4 clickable preview stack, center clickable discipline wheel, right description + index, tied together by a GPU-translated dashed `.sf-exp-line`. Clicking any discipline or its active preview navigates to `/work` with that discipline's matching category filter active.
+7. **Home Lab Corridor:** Perspective receding card ring (`perspectiveOrigin: 50% 48%`) with a faded center void behind `Made out of curiosity`.
+8. **Film Grain (`mountFilmGrain`):** Disabled by default in `state-form-app.js` per studio visual preference (primitive remains available in `sf-motion.js`).
+9. **Fullscreen Lightbox (`#sfLightbox`):** Minimal backdrop (`rgba(10, 10, 10, 0.92)`, `blur(8px)`), zero chrome bars. Images close on backdrop/stage click or `Escape` with `0px` scroll jump. Videos render with native `controls` (`max-width: min(92vw, 1360px); max-height: 86vh; cursor: default;`) and ignore clicks inside `<video>` so scrubbing/unmuting never dismisses the modal.
 
 ---
 
