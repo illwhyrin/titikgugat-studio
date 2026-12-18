@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Titik Gugat | titikgugat.my.id</title>
+<!-- INJECT:FAVICON -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<!-- INJECT:STYLES -->
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" class="off">
+  <div id="bar">
+    <button class="hb" id="bDN">Night<kbd>N</kbd></button>
+    <div class="volwrap" id="volBox">
+      <button type="button" class="hb vol-btn" id="bSnd" aria-label="Sound on (M)" title="Sound on (M)" aria-pressed="true">
+        <svg class="vol-ico vol-ico-on" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="miter"/>
+          <path d="M11.2 5.4C12 6.1 12.5 7 12.5 8C12.5 9 12 9.9 11.2 10.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="square"/>
+          <path d="M13 3.6C14.3 4.8 15 6.3 15 8C15 9.7 14.3 11.2 13 12.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="square"/>
+        </svg>
+        <svg class="vol-ico vol-ico-off" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M2.5 6.2H5.2L8.8 3.2V12.8L5.2 9.8H2.5V6.2Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="miter"/>
+          <path d="M11.2 5.8L14.8 10.2M14.8 5.8L11.2 10.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="square"/>
+        </svg>
+      </button>
+      <div class="vol-pop" id="volPop" aria-label="Master Volume">
+        <input type="range" id="volRange" min="0" max="100" value="75" aria-label="Master Volume">
+        <span id="volPct">75%</span>
+      </div>
+    </div>
+    <button class="hb" id="bMouse">Mouse<kbd>Ctrl</kbd></button>
+    <div class="lang-switch is-hud" id="hudLangSwitch" role="group" aria-label="Language">
+      <button type="button" class="lang-btn is-active" data-lang-set="en" aria-pressed="true">EN</button>
+      <button type="button" class="lang-btn" data-lang-set="id" aria-pressed="false">ID</button>
+    </div>
+    <button class="hb hb-primary" id="bPort">Portfolio<kbd>P</kbd></button>
+  </div>
+  <div id="dot"></div>
+  <div id="prompt"></div>
+  <div id="sitHint">Seated &middot; Press WASD, Space, or E to stand</div>
+  <div id="help">WASD move &middot; Mouse look (Ctrl lock/unlock) &middot; Shift faster<br>E or click interact / sit &middot; N time of day &middot; M sound &middot; P portfolio &middot; Esc menu</div>
+  <div id="fps"></div>
+  <div id="joy"><i></i></div>
+  <button id="use">USE</button>
+</div>
+<div id="dissolve"></div>
+<div id="menu" class="off">
+  <h1 class="sr-only">TITIK GUGAT</h1>
+  <div class="m-top">
+    <div class="m-meta">
+      <span>Jakarta</span>
+      <div class="lang-switch" id="mLangSwitch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn is-active" data-lang-set="en" aria-pressed="true">EN</button>
+        <button type="button" class="lang-btn" data-lang-set="id" aria-pressed="false">ID</button>
+      </div>
+    </div>
+  </div>
+  <div class="m-foot">
+    <div class="m-actions">
+      <div class="m-logo"><img id="mLogoImg" class="m-logo-img" alt="Titik Gugat" width="873" height="338" draggable="false"></div>
+      <h2 class="m-headline">Interactive 3D</h2>
+      <p>An interactive 3D studio and portfolio by Titik Gugat. Walk the room in first person, or go straight to the work.</p>
+      <div class="mb">
+        <button id="mWalk">Walk the Room</button>
+        <button id="mPort" class="ghost"><span>Open Portfolio</span><svg class="m-arrow" width="14" height="14" viewBox="0 0 15 15" fill="none" aria-hidden="true"><path d="M3.5 3.5V9.5H11.5M11.5 9.5L8.75 6.75M11.5 9.5L8.75 12.25" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter"/></svg></button>
+      </div>
+    </div>
+    <div class="mshots" id="mShots" aria-label="Camera shots"><button class="on" data-s="0" aria-label="Shot 1"></button><button data-s="1" aria-label="Shot 2"></button><button data-s="2" aria-label="Shot 3"></button><button data-s="3" aria-label="Shot 4"></button><button data-s="4" aria-label="Shot 5"></button><span id="mShotLbl">01 / 05</span></div>
+  </div>
+</div>
+<div id="pause" class="off" style="display:none">Click to resume</div>
+<div id="phoneModal" aria-hidden="true" inert>
+  <div class="pcard" role="dialog" aria-modal="true" aria-labelledby="phoneTitle">
+    <div class="phead">
+      <span class="pbadge" id="pBadge"><i></i><span id="pBadgeText">Titik Gugat &middot; Direct Line</span></span>
+      <button class="pclose" id="pClose">Hang Up</button>
+    </div>
+    <h2 id="phoneTitle">Get in Touch</h2>
+    <p class="psub">Available for commercial direction, 3D visual worlds, stage visuals, and AI film production.</p>
+    <div class="prow">
+      <a href="mailto:hello@titikgugat.my.id">hello@titikgugat.my.id</a>
+      <button class="pcopy" id="pCopy">Copy</button>
+    </div>
+    <div class="plinks">
+      <a href="https://instagram.com" target="_blank" rel="noopener">Instagram</a>
+      <a href="https://vimeo.com" target="_blank" rel="noopener">Vimeo</a>
+      <a href="https://behance.net" target="_blank" rel="noopener">Behance</a>
+    </div>
+    <div class="pfoot">
+      <span>titikgugat.my.id &middot; Press Esc to close</span>
+    </div>
+  </div>
+</div>
+<div id="load"><div class="lw"><div id="lpct">00%</div><div class="lbar"><i id="lfill"></i></div></div><div id="lstep">Starting</div></div>
+<div id="site" aria-hidden="true" inert></div>
+<!-- INJECT:CONFIG -->
+<!-- INJECT:SCRIPTS -->
+</body>
+</html>

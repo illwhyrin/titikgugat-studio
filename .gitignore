@@ -1,0 +1,10 @@
+dist/
+dist-single/
+node_modules/
+.sanity/
+*.tsbuildinfo
+*.log
+.env
+.env.local
+.env.*.local
+.qa-screenshots-v2/

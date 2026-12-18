@@ -1,0 +1,21 @@
+{
+  "name": "titikgugat-stateform-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Titik Gugat interactive 3D loft studio and State Form portfolio powered by Sanity CMS",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:web": "node scripts/build.mjs",
+    "build:single": "node scripts/build.mjs --with-single",
+    "cms:dev": "npm --prefix studio run dev",
+    "cms:build": "npm --prefix studio run build",
+    "cms:cors": "node scripts/configure-sanity-cors.mjs",
+    "cms:seed": "npm --prefix studio run seed",
+    "test:cms": "node scripts/test-cms.mjs",
+    "test": "node scripts/test-smoke.mjs"
+  }
+}
